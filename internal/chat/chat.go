@@ -8,38 +8,28 @@ import (
 	"sync"
 	"time"
 
+	"github.com/qijian.song/chat-im/internal/command"
+	"github.com/qijian.song/chat-im/internal/interfaces"
+	"github.com/qijian.song/chat-im/internal/models"
 	"github.com/qijian.song/chat-im/internal/pkg/config"
 	"github.com/qijian.song/chat-im/internal/pkg/crypto"
 	"github.com/qijian.song/chat-im/internal/pkg/database"
 	"github.com/qijian.song/chat-im/internal/pkg/logger"
 )
 
-// Message 定义聊天消息结构
-type Message struct {
-	From     string
-	Content  string
-	Time     time.Time
-	IsSystem bool // 是否为系统消息
-}
-
-// User 用户结构
-type User struct {
-	Username string
-	Password string
-	Conn     net.Conn
-}
 
 // ChatServer 聊天服务器结构
 type ChatServer struct {
-	config    *config.Config
-	logger    *logger.Logger
-	clients   map[string]*User
-	broadcast chan Message
-	mutex     sync.RWMutex
-	listener  net.Listener
-	shutdown  chan struct{}
-	crypto    *crypto.Crypto
-	db        *database.DatabaseManager
+	config        *config.Config
+	logger        *logger.Logger
+	clients       map[string]*models.User
+	broadcast     chan models.Message
+	mutex         sync.RWMutex
+	listener      net.Listener
+	shutdown      chan struct{}
+	crypto        *crypto.Crypto
+	db            *database.DatabaseManager
+	commandHandler *command.CommandHandler
 }
 
 // NewChatServer 创建新的聊天服务器
@@ -69,14 +59,18 @@ func NewChatServer(cfg *config.Config) (*ChatServer, error) {
 	fmt.Println("日志初始化成功")
 
 	server := &ChatServer{
-		config:    cfg,
-		logger:    log,
-		clients:   make(map[string]*User),
-		broadcast: make(chan Message, 100),
-		shutdown:  make(chan struct{}),
-		crypto:    crypt,
-		db:        db,
+		config:        cfg,
+		logger:        log,
+		clients:       make(map[string]*models.User),
+		broadcast:     make(chan models.Message, 100),
+		shutdown:      make(chan struct{}),
+		crypto:        crypt,
+		db:            db,
 	}
+	
+	// 初始化命令处理器
+	serverInterface := (interfaces.ServerInterface)(server)
+	server.commandHandler = command.NewCommandHandler(serverInterface)
 	
 	// 初始化默认用户
 	fmt.Println("👤 初始化默认用户...")
@@ -106,6 +100,11 @@ func NewChatServer(cfg *config.Config) (*ChatServer, error) {
 	}
 
 	return server, nil
+}
+
+// GetDB 实现ServerInterface接口
+func (s *ChatServer) GetDB() interface{} {
+	return s.db
 }
 
 // Start 启动聊天服务器
@@ -147,7 +146,7 @@ func (s *ChatServer) Start() error {
 	} else {
 		fmt.Println("启动广播协程...")
 	}
-	go s.handleBroadcast()
+	go s.HandleBroadcast()
 
 	if s.logger != nil {
 		s.logger.Info("广播协程已启动")
@@ -187,7 +186,7 @@ func (s *ChatServer) Start() error {
 				fmt.Printf("接受新连接: %s\n", conn.RemoteAddr().String())
 			}
 
-			go s.handleClient(conn)
+			go s.HandleClient(conn)
 		}
 	}
 }
@@ -206,8 +205,8 @@ func (s *ChatServer) Shutdown() {
 	}
 }
 
-// handleBroadcast 处理消息广播
-func (s *ChatServer) handleBroadcast() {
+// HandleBroadcast 处理消息广播
+func (s *ChatServer) HandleBroadcast() {
 	for msg := range s.broadcast {
 		// 保存消息到数据库
 		if !msg.IsSystem {
@@ -229,10 +228,10 @@ func (s *ChatServer) handleBroadcast() {
 			if client != nil {
 				// 系统消息格式不同
 				if msg.IsSystem {
-					client.Conn.Write([]byte(fmt.Sprintf("🔔 [%s] %s\n",
+					client.Conn.(net.Conn).Write([]byte(fmt.Sprintf("🔔 [%s] %s\n",
 						msg.Time.Format("15:04:05"), msg.Content)))
 				} else {
-					client.Conn.Write([]byte(fmt.Sprintf("[%s] %s: %s\n",
+					client.Conn.(net.Conn).Write([]byte(fmt.Sprintf("[%s] %s: %s\n",
 						msg.Time.Format("15:04:05"), msg.From, msg.Content)))
 				}
 			}
@@ -242,14 +241,14 @@ func (s *ChatServer) handleBroadcast() {
 	}
 }
 
-// handleClient 处理客户端连接
-func (s *ChatServer) handleClient(conn net.Conn) {
+// HandleClient 处理客户端连接
+func (s *ChatServer) HandleClient(conn net.Conn) {
 	defer conn.Close()
 
 	reader := bufio.NewReader(conn)
 	writer := bufio.NewWriter(conn)
 
-	var currentUser *User
+	var currentUser *models.User
 
 	// 处理客户端命令
 	for {
@@ -303,32 +302,41 @@ func (s *ChatServer) handleClient(conn net.Conn) {
 
 			// 将用户添加到在线列表
 			s.mutex.Lock()
-			currentUser = &User{
+			currentUser = &models.User{
 				Username: username,
 				Conn:     conn,
 			}
 			s.clients[username] = currentUser
 			s.mutex.Unlock()
 
-			continue
-		}
+				continue
+			}
 
-		// 未登录用户只能执行登录命令
-		if currentUser == nil {
-			writer.WriteString("❌ 请先登录系统\n")
-			writer.Flush()
-			continue
-		}
+			// 未登录用户只能执行登录命令
+			if currentUser == nil {
+				writer.WriteString("❌ 请先登录系统\n")
+				writer.Flush()
+				continue
+			}
 
-		// 普通消息处理
-		// 创建消息对象
-		msg := Message{
-			From:     currentUser.Username,
-			Content:  message,
-			Time:     time.Now(),
-			IsSystem: false,
-		}
+			// 检查是否是命令（以/开头）
+			if strings.HasPrefix(message, "/") {
+				// 使用命令处理器处理命令
+				isCommand := s.commandHandler.ProcessCommand(message, currentUser, writer)
+				if isCommand {
+					continue // 是命令，已经处理，继续等待下一条消息
+				}
+			}
 
-		s.broadcast <- msg
+			// 普通消息处理
+			// 创建消息对象
+			msg := models.Message{
+				From:     currentUser.Username,
+				Content:  message,
+				Time:     time.Now(),
+				IsSystem: false,
+			}
+
+			s.broadcast <- msg
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/qijian.song/chat-im/internal/app/chat"
+	"github.com/qijian.song/chat-im/internal/chat"
 	"github.com/qijian.song/chat-im/internal/pkg/config"
 )
 

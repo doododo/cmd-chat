@@ -153,10 +153,6 @@ func (c *Client) startChat(username string) {
 		if input == "/" {
 			// 显示可用命令
 			fmt.Println("\n📋 可用命令列表:")
-			fmt.Println("/createGroup - 创建群聊")
-			fmt.Println("/groups - 查看当前群聊列表")
-			fmt.Println("/joinGroup [群ID] - 加入群聊")
-			fmt.Println("/exitGroup [群ID] - 退出群聊")
 			fmt.Println()
 		} else if strings.HasPrefix(input, "/createGroup") {
 			// 创建群聊命令
