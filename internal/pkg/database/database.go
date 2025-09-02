@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 // DatabaseManager 数据库管理器
@@ -15,7 +15,7 @@ type DatabaseManager struct {
 
 // NewDatabaseManager 创建新的数据库管理器
 func NewDatabaseManager(dbPath string) (*DatabaseManager, error) {
-	db, err := sql.Open("sqlite3", dbPath)
+	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("打开数据库失败: %v", err)
 	}
