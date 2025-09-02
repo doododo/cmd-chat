@@ -23,7 +23,7 @@ type Config struct {
 
 	// 日志配置
 	LogLevel string
-	LogFile  string
+	LogPath  string
 	LogRetentionDays int
 
 	// 服务器限制
@@ -61,9 +61,9 @@ func LoadConfig() (*Config, error) {
 	dbPath := getEnvDefault("DB_PATH", "chat-im.db")
 	fmt.Printf("数据库路径: %s\n", dbPath)
 	
-	// 获取日志文件路径
-	logFile := getEnvDefault("LOG_FILE", "chat-im.log")
-	fmt.Printf("日志文件路径: %s\n", logFile)
+	// 获取日志路径
+	logPath := getEnvDefault("LOG_PATH", "./logs")
+	fmt.Printf("日志路径: %s\n", logPath)
 
 	config := &Config{
 		ServerPort:       getEnvDefault("SERVER_PORT", "8080"),
@@ -71,7 +71,7 @@ func LoadConfig() (*Config, error) {
 		DBPath:           dbPath,
 		EncryptionKey:    getEnvDefault("ENCRYPTION_KEY", "chat-im-default-encryption-key-32bytes!"),
 		LogLevel:         getEnvDefault("LOG_LEVEL", "info"),
-		LogFile:          logFile,
+		LogPath:          logPath,
 		LogRetentionDays: getEnvIntDefault("LOG_RETENTION_DAYS", 7),
 		MaxClients:       getEnvIntDefault("MAX_CLIENTS", 50),
 		MaxMessageLength: getEnvIntDefault("MAX_MESSAGE_LENGTH", 1000),

@@ -51,8 +51,8 @@ func NewChatServer(cfg *config.Config) (*ChatServer, error) {
 	fmt.Println("✅ 数据库初始化成功")
 
 	// 初始化日志
-	fmt.Printf("初始化日志，日志级别: %s，日志文件: %s，保留天数: %d\n", cfg.LogLevel, cfg.LogFile, cfg.LogRetentionDays)
-	log, err := logger.NewLogger(cfg.LogFile, cfg.LogLevel, cfg.LogRetentionDays)
+	fmt.Printf("初始化日志，日志级别: %s，日志路径: %s，保留天数: %d\n", cfg.LogLevel, cfg.LogPath, cfg.LogRetentionDays)
+	log, err := logger.NewLogger(cfg.LogPath, cfg.LogLevel, cfg.LogRetentionDays)
 	if err != nil {
 		return nil, fmt.Errorf("初始化日志失败: %v", err)
 	}

@@ -19,32 +19,32 @@ type Logger struct {
 	logDir           string
 	logLevel         string
 	logRetentionDays int
+	cancel           context.CancelFunc
 }
 
 // NewLogger 创建新的日志实例
-func NewLogger(logFile, logLevel string, logRetentionDays int) (*Logger, error) {
+func NewLogger(logPath, logLevel string, logRetentionDays int) (*Logger, error) {
 	// 获取当前工作目录
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, fmt.Errorf("获取当前工作目录失败: %v", err)
 	}
 
-	// 创建logs目录
-	logDir := filepath.Join(cwd, "logs")
+	// 使用配置的logPath或默认的logs目录
+	logDir := logPath
+	if logDir == "" {
+		logDir = filepath.Join(cwd, "logs")
+	}
+
+	// 创建日志目录
 	if err = os.MkdirAll(logDir, 0755); err != nil {
 		return nil, fmt.Errorf("创建日志目录失败: %v", err)
 	}
 
-	// 如果日志文件不是绝对路径，则将其放在logs目录下
-	var logFilePath string
-	if filepath.IsAbs(logFile) {
-		logFilePath = logFile
-	} else {
-		// 按日期创建日志文件名
-		today := time.Now().Format("2006-01-02")
-		logFileName := fmt.Sprintf("%s_%s.log", logFile, today)
-		logFilePath = filepath.Join(logDir, logFileName)
-	}
+	// 按日期创建日志文件名
+	today := time.Now().Format("2006-01-02")
+	logFileName := fmt.Sprintf("chat-im_%s.log", today)
+	logFilePath := filepath.Join(logDir, logFileName)
 
 	// 打开日志文件
 	file, err := os.OpenFile(logFilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
@@ -76,7 +76,8 @@ func NewLogger(logFile, logLevel string, logRetentionDays int) (*Logger, error) 
 
 	// 启动日志清理协程
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	// 不在这里调用defer cancel()，而是在Close方法中调用
+	logger.cancel = cancel
 
 	go logger.cleanOldLogs(ctx, 24*time.Hour)
 
@@ -209,6 +210,12 @@ func (l *Logger) Error(format string, v ...interface{}) {
 
 // Close 关闭日志文件
 func (l *Logger) Close() error {
+	// 取消日志清理协程
+	if l.cancel != nil {
+		l.cancel()
+	}
+	
+	// 关闭日志文件
 	if l.file != nil {
 		return l.file.Close()
 	}
